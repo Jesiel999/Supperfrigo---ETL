@@ -18,18 +18,6 @@ def _resultado_vazio() -> dict:
 # ============================================================
 # UPSERT GENÉRICO
 # ============================================================
-# rowcount no MySQL com ON DUPLICATE KEY UPDATE:
-#   1 = inseriu | 2 = atualizou | 0 = nada mudou (valores idênticos)
-# Por isso não precisa de SELECT prévio por registro: se nada mudou, o
-# MySQL não toca na linha (e a coluna ON UPDATE CURRENT_TIMESTAMP também não).
-#
-# Não há conn.rollback() por erro: uma falha em um único INSERT desfaz só
-# aquele statement; o rollback() derrubaria também as linhas pendentes do lote.
-#
-# Logs:
-#   DEBUG -> SQL gerado, primeiro registro, motivo de cada registro inválido
-#   INFO  -> resumo de cada upsert (tabela, tempo, contadores)
-#   ERROR -> os primeiros MAX_ERROS_LOG erros, mais a contagem do que foi omitido
 
 def _upsert(
     tabela: str,
@@ -166,9 +154,6 @@ def buscar_raw_para_transform(
 
     try:
         if somente_nao_transformados:
-            # - nunca transformado
-            # - raw mudou depois da última transformação
-            # - veículo ativo: sempre reprocessa (dias_estoque depende de "hoje")
             cursor.execute(
                 """
                 SELECT er.*
@@ -212,8 +197,7 @@ def buscar_raw_para_transform(
 # ============================================================
 
 def upsert_veiculo_estoque_bi(registros: list[dict]) -> dict:
-    # processado_em é carimbado explicitamente: sem isso, um upsert com valores
-    # idênticos não mudaria a coluna e o registro voltaria a ser selecionado.
+
     return _upsert(
         tabela="veiculo_estoque_bi",
         registros=registros,

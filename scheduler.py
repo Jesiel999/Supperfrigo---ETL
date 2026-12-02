@@ -133,29 +133,29 @@ def iniciar_scheduler():
     #    id="etl_estoque_sances",
     #)
 
-    # ESTOQUE VEÍCULOS (incremental) -> 30 em 30 minutos
-    # scheduler.add_job(
-    #    job_sances_estoque_veiculos,
-    #    CronTrigger(minute="10,40"),
-    #    max_instances=1,
-    #    misfire_grace_time=300,
-        # next_run_time=_em(120),
-    #    coalesce=True,
-    #    replace_existing=True,
-    #    id="etl_estoque_veiculos_sances",
-    #)
+    # ESTOQUE VEÍCULOS (incremental)
+    scheduler.add_job(
+       job_sances_estoque_veiculos,
+       CronTrigger(minute="10,40"),
+       max_instances=1,
+       misfire_grace_time=300,
+       next_run_time=_em(120),
+       coalesce=True,
+       replace_existing=True,
+       id="etl_estoque_veiculos_sances",
+    )
 
-    # ESTOQUE VEÍCULOS (completo) -> 1x por dia às 03:15
-    # scheduler.add_job(
-    #    job_sances_estoque_veiculos_completo,
-    #    CronTrigger(hour="3", minute="15"),
-    #    max_instances=1,
-    #    misfire_grace_time=1800,
-    #    # next_run_time=_em(0),   # descomente só na carga inicial
-    #    coalesce=True,
-    #    replace_existing=True,
-    #    id="etl_estoque_veiculos_sances_completo",
-    #)
+    #ESTOQUE VEÍCULOS (completo) -> 1x por dia às 03:15
+    scheduler.add_job(
+       job_sances_estoque_veiculos_completo,
+       CronTrigger(hour="3", minute="15"),
+       max_instances=1,
+       misfire_grace_time=1800,
+       next_run_time=_em(0),   # descomente só na carga inicial
+       coalesce=True,
+       replace_existing=True,
+       id="etl_estoque_veiculos_sances_completo",
+    )
 
     # SANCES FINANCEIRO DIÁRIO -> 30/30 min, 07h–19h, seg a sáb
     trigger_diario = OrTrigger([
