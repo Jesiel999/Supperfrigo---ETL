@@ -193,11 +193,14 @@ def upsert_brz_sances_financeiro_titulo(registros: list[dict]) -> dict:
                     data_alteracao,
                     data_baixa,
                     data_insercao,
+                    data_vencimento,
+                    data_competencia,
                     codigo_situacao
                 FROM brz_sances_financeiro_titulo
-                WHERE codigo_origem = %s
+                WHERE tenant_id = %s
+                    AND codigo_origem = %s
                 """,
-                (codigo,),
+                (tenant_id, codigo),
             )
             existente = cursor.fetchone()
 
@@ -328,7 +331,7 @@ def upsert_financeiro_recebimento_raw(registros: list[dict]) -> dict:
 
         for i, item in enumerate(registros, start=1):
 
-            codigo_recebimento = item.get("codigo_recebimento")
+            codigo_recebimento = item.get("codigo_recebimento_raw")
 
             if not codigo_recebimento:
                 ignorados += 1
@@ -396,6 +399,7 @@ def upsert_financeiro_recebimento_raw(registros: list[dict]) -> dict:
 # ============================================================
 
 def buscar_raw_para_transform(
+    tenant_id: int,
     somente_nao_transformados: bool = True,
 ) -> list[dict]:
 
@@ -421,67 +425,22 @@ def buscar_raw_para_transform(
                     ON fb.tenant_id = fr.tenant_id
                     AND fb.codigo_origem = fr.codigo
 
-                WHERE
-                    fb.codigo_origem IS NULL
-
-                    OR NOT (
-                        fr.data_alteracao
-                        <=> fb.atualizado_em
+                WHERE fr.tenant_id = %s
+                    AND (
+                        fb.codigo_origem IS NULL
+                        OR NOT (fr.data_alteracao <=> fb.atualizado_em)
+                        OR NOT (fr.data_baixa <=> fb.data_baixa)
+                        OR NOT (fr.data_cancelamento <=> fb.data_cancelamento)
+                        OR NOT (fr.data_vencimento <=> fb.data_vencimento)
+                        OR NOT (fr.data_competencia <=> fb.data_competencia)
+                        OR NOT (fr.data_emissao <=> fb.data_emissao)
+                        OR NOT (fr.codigo_situacao <=> fb.codigo_situacao)
+                        OR NOT (fr.valor_nominal <=> fb.valor_nominal)
+                        OR NOT (fr.valor_total <=> fb.valor_total)
+                        OR NOT (fr.valor_multa <=> fb.valor_multa)
+                        OR NOT (fr.acrescimo <=> fb.acrescimo)
                     )
-
-                    OR NOT (
-                        fr.data_baixa
-                        <=> fb.data_baixa
-                    )
-
-                    OR NOT (
-                        fr.data_cancelamento
-                        <=> fb.data_cancelamento
-                    )
-
-                    OR NOT (
-                        fr.data_vencimento
-                        <=> fb.data_vencimento
-                    )
-
-                    OR NOT (
-                        fr.data_competencia
-                        <=> fb.data_competencia
-                    )
-
-                    OR NOT (
-                        fr.data_emissao
-                        <=> fb.data_emissao
-                    )
-
-                    OR NOT (
-                        fr.codigo_situacao
-                        <=> fb.codigo_situacao
-                    )
-
-                    OR NOT (
-                        fr.valor_nominal
-                        <=> fb.valor_nominal
-                    )
-
-                    OR NOT (
-                        fr.valor_total
-                        <=> fb.valor_total
-                    )
-
-                    OR NOT (
-                        fr.valor_multa
-                        <=> fb.valor_multa
-                    )
-
-                    OR NOT (
-                        fr.acrescimo
-                        <=> fb.acrescimo
-                    )
-
-                ORDER BY
-                    fr.tenant_id ASC,
-                    fr.codigo ASC;
+                ORDER BY fr.tenant_id, fr.codigo
             """
 
         else:
@@ -489,10 +448,13 @@ def buscar_raw_para_transform(
             sql = """
                 SELECT *
                 FROM brz_sances_financeiro_titulo
-                ORDER BY tenant_id ASC, codigo ASC;
+                WHERE tenant_id = %s
+                ORDER BY codigo ASC
             """
 
-        cursor.execute(sql)
+cursor.execute(sql, (tenant_id,))
+
+        cursor.execute(sql, (tenant_id,))
 
         registros = cursor.fetchall()
 
@@ -588,9 +550,11 @@ def upsert_slv_financeiro_titulo(
                     """
                     SELECT codigo_origem
                     FROM slv_financeiro_titulo
-                    WHERE codigo_origem = %s
+                    WHERE tenant_id = %s
+                    AND codigo_origem = %s
+                    LIMIT 1
                     """,
-                    (codigo_origem,),
+                    (tenant_id, codigo_origem),
                 )
 
                 existente = cursor.fetchone()
@@ -602,10 +566,10 @@ def upsert_slv_financeiro_titulo(
                         """
                         SELECT 1
                         FROM slv_pessoa
-                        WHERE codigo_sances = %s
+                        AND codigo_sances = %s
                         LIMIT 1
                         """,
-                        (pessoa_id,),
+                        (pessoa_id),
                     )
 
                     pessoa_existe = cursor.fetchone()
@@ -808,7 +772,7 @@ def transformar_recebimentos(
 
     for item in registros:
 
-        codigo_recebimento = item.get("codigo_recebimento_raw")
+        codigo_recebimento = item.get("codigo_recebimento")
 
         codigo_origem = item.get("codigo")
 
@@ -825,7 +789,7 @@ def transformar_recebimentos(
         
         registro = {
             "tenant_id": tenant_id,
-            "codigo_recebimento_raw": item.get("codigo_recebimento"),
+            "codigo_recebimento_raw": codigo_recebimento,
             "codigo_raw": codigo_origem,
             "codigo_tipo_movimentacao": item.get("codigo_tipo_movimentacao"),
             "descricao_tipo_movimentacao": item.get("descricao_tipo_movimentacao"),

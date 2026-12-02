@@ -9,6 +9,7 @@ from config.settings import URL_SANCES_FINANCEIRO, REQUEST_TIMEOUT, RATE_LIMIT_S
 from repositories.offset_repository import ler_offset
 from repositories.sances.financeiro_repository import buscar_raw_para_transform, upsert_slv_financeiro_titulo, buscar_brz_sances_financeiro_recebimento_para_transform, upsert_slv_financeiro_recebimento, buscar_datas_movimentacao_por_titulo
 from repositories.tenant_repository import buscar_token_por_nome
+from repositories.sances.pessoa_repository import upsert_pessoa_faltante
 
 logger = logging.getLogger(__name__)
 
@@ -65,15 +66,59 @@ class StepTransformarFinanceiro(Step):
         )
 
         # --------------------------------------------------
-        # 1. TÍTULOS
+        # 1. TÍTULOS - BRONZE
         # --------------------------------------------------
 
         mapa_movimentacao = buscar_datas_movimentacao_por_titulo(tenant_id)
-        registros_raw = buscar_raw_para_transform()
+
+        registros_raw = buscar_raw_para_transform(tenant_id=tenant_id)
+
         logger.info(
             "[FINANCEIRO] Títulos encontrados na Bronze | total=%s",
             len(registros_raw),
         )
+
+        # --------------------------------------------------
+        # 1.1. SINCRONIZAR PESSOAS DA SANCES
+        # --------------------------------------------------
+
+        pessoas = []
+
+        for registro in registros_raw:
+
+            codigo_pessoa = registro.get("codigo_pessoa")
+            nome_pessoa = registro.get("nome_pessoa")
+
+            if codigo_pessoa is None or not nome_pessoa:
+                continue
+
+            pessoas.append({
+                "id_sances": codigo_pessoa,
+                "nome": nome_pessoa,
+                "colaborador": 0,
+            })
+
+        # Remover duplicidades
+        pessoas_unicas = {
+            p["id_sances"]: p
+            for p in pessoas
+        }
+
+        resultado_pessoas = upsert_pessoa_faltante(
+            registros=list(pessoas_unicas.values()),
+            sistema="SANCES",
+        )
+
+        context["silver_pessoas_resultado"] = resultado_pessoas
+
+        logger.info(
+            "[PESSOAS] Sincronização concluída | resultado=%s",
+            resultado_pessoas,
+        )
+
+        # --------------------------------------------------
+        # 1.2. TRANSFORMAR TÍTULOS
+        # --------------------------------------------------
 
         registros_bi = transformar_financeiro(
             registros_raw,
@@ -81,52 +126,47 @@ class StepTransformarFinanceiro(Step):
             mapa_movimentacao=mapa_movimentacao,
         )
 
+        # --------------------------------------------------
+        # 1.3. UPSERT TÍTULOS
+        # --------------------------------------------------
+
         resultado = upsert_slv_financeiro_titulo(registros_bi)
 
         context["silver_financeiro_resultado"] = resultado
 
-        logger.info(
-            "[FINANCEIRO] Títulos processados | resultado=%s",
-            resultado,
-        )
-
         # --------------------------------------------------
-        # 2. RECEBIMENTOS
+        # 2. RECEBIMENTOS - BRONZE
         # --------------------------------------------------
 
-        logger.info(
-            "[RECEBIMENTOS] Iniciando processamento | tenant=%s",
-            tenant_id,
-        )
-
-        bronze_recebimentos = (
+        registros_recebimentos_raw = (
             buscar_brz_sances_financeiro_recebimento_para_transform(
-                tenant_id
+                tenant_id=tenant_id
             )
         )
 
         logger.info(
-            "[RECEBIMENTOS] Bronze carregada | total=%s",
-            len(bronze_recebimentos),
+            "[FINANCEIRO] Recebimentos encontrados na Bronze | total=%s",
+            len(registros_recebimentos_raw),
         )
 
-        silver_recebimentos = transformar_recebimentos(
-            bronze_recebimentos,
+        # --------------------------------------------------
+        # 2.1. TRANSFORMAR RECEBIMENTOS
+        # --------------------------------------------------
+
+        registros_recebimentos_bi = transformar_recebimentos(
+            registros=registros_recebimentos_raw,
             tenant_id=tenant_id,
         )
 
-        logger.info(
-            "[RECEBIMENTOS] Transformação finalizada | total=%s",
-            len(silver_recebimentos),
-        )
+        # --------------------------------------------------
+        # 2.2. UPSERT RECEBIMENTOS
+        # --------------------------------------------------
+
         resultado_recebimentos = upsert_slv_financeiro_recebimento(
-            silver_recebimentos
+            registros_recebimentos_bi
         )
+
         context["silver_recebimentos_resultado"] = resultado_recebimentos
-        logger.info(
-            "[RECEBIMENTOS] UPSERT finalizado | resultado=%s",
-            resultado_recebimentos,
-        )
 
         return context
 

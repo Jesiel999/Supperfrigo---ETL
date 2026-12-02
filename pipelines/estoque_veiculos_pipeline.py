@@ -10,7 +10,7 @@ from config.settings import URL_SANCES_ESTOQUE_VEICULOS
 from repositories.offset_repository import ler_offset
 from repositories.sances.estoque_veiculos_repository import (
     buscar_raw_para_transform,
-    upsert_veiculo_estoque_bi,
+    upsert_slv_estoque_veiculo,
 )
 from repositories.tenant_repository import buscar_token_por_nome
 
@@ -21,7 +21,7 @@ MODOS = ("incremental", "completo")
 # ── Steps ─────────────────────────────────────────────────────
 
 class StepExtrairEstoqueVeiculos(Step):
-    """Bronze: extrai da API Sances (v2) e grava em veiculo_estoque_raw com tenant_id."""
+    """Bronze: extrai da API Sances (v2) e grava em brz_sances_estoque_veiculo com tenant_id."""
 
     def __init__(
         self,
@@ -62,17 +62,63 @@ class StepExtrairEstoqueVeiculos(Step):
         return context
 
 
+
 class StepTransformarEstoqueVeiculos(Step):
+
     def __init__(self):
         super().__init__("TransformarEstoqueVeiculos")
 
     def execute(self, context: dict) -> dict:
+
         tenant_id = context["tenant_id"]
+        modo = context.get("modo", "incremental")
 
-        registros_raw = buscar_raw_para_transform(tenant_id)
-        registros_bi = transformar_estoque_veiculos(registros_raw, tenant_id=tenant_id)
+        logger.info(
+            f"[estoque_veiculos] iniciando transformação "
+            f"tenant={tenant_id} modo={modo}"
+        )
 
-        context["silver_estoque_resultado"] = upsert_veiculo_estoque_bi(registros_bi)
+        registros_raw = buscar_raw_para_transform(
+            tenant_id=tenant_id,
+            somente_nao_transformados=(modo != "completo"),
+        )
+
+        if not registros_raw:
+            logger.info(
+                f"[estoque_veiculos] nenhum registro para transformar "
+                f"tenant={tenant_id}"
+            )
+
+            context["silver_estoque_resultado"] = {
+                "inseridos": 0,
+                "atualizados": 0,
+                "ignorados": 0,
+                "erros": 0,
+            }
+
+            return context
+
+        registros_bi = transformar_estoque_veiculos(
+            registros_raw,
+            tenant_id=tenant_id,
+        )
+
+        resultado = upsert_slv_estoque_veiculo(registros_bi)
+
+        if resultado["erros"] > 0:
+            raise RuntimeError(
+                f"Erro na transformação Silver: "
+                f"{resultado['erros']} registros não foram gravados."
+            )
+
+        context["silver_estoque_resultado"] = resultado
+
+        logger.info(
+            f"[estoque_veiculos] transformação concluída "
+            f"tenant={tenant_id} "
+            f"recebidos={len(registros_raw)} "
+            f"resultado={resultado}"
+        )
 
         return context
 

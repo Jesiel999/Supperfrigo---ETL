@@ -36,3 +36,89 @@ def transformar_pessoa(raw: dict, tenant_id: int) -> list[dict]:
     #    f"sults={len(sults)} unificados={len(resultado)}"
     #)
     return resultado
+
+
+# ============================================================
+# Caso pessoa não exista ele cadastra
+# ============================================================
+
+ORIGENS_PESSOA = {
+    "SANCES": "id_sances",
+    "SULTS": "id_sults",
+}
+
+
+def upsert_pessoa_faltante(
+    registros: list[dict],
+    sistema: str,
+) -> dict:
+
+    if not registros:
+        return {"processados": 0}
+
+    sistema = sistema.strip().upper()
+
+    if sistema not in ORIGENS_PESSOA:
+        raise ValueError(f"Sistema não suportado: {sistema}")
+
+    coluna_origem = ORIGENS_PESSOA[sistema]
+
+    conn = connection_mysql()
+    cursor = conn.cursor()
+
+    processados = 0
+
+    try:
+        sql = f"""
+            INSERT INTO slv_pessoa (
+                {coluna_origem},
+                nome,
+                cpf_cnpj,
+                sexo,
+                colaborador
+            )
+            VALUES (%s, %s, %s, %s, %s)
+
+            ON DUPLICATE KEY UPDATE
+                nome = VALUES(nome),
+                cpf_cnpj = COALESCE(cpf_cnpj, VALUES(cpf_cnpj)),
+                sexo = COALESCE(sexo, VALUES(sexo))
+        """
+
+        valores = []
+
+        for pessoa in registros:
+            codigo = pessoa.get(coluna_origem)
+            nome = (pessoa.get("nome") or "").strip()
+
+            if codigo is None or not nome:
+                continue
+
+            valores.append((
+                codigo,
+                nome,
+                pessoa.get("cpf_cnpj"),
+                pessoa.get("sexo"),
+                pessoa.get("colaborador", 0),
+            ))
+
+        if valores:
+            cursor.executemany(sql, valores)
+            processados = len(valores)
+
+        conn.commit()
+
+        return {
+            "sistema": sistema,
+            "processados": processados,
+            "linhas_afetadas": cursor.rowcount,
+        }
+
+    except Exception:
+        conn.rollback()
+        logger.exception("[PESSOAS] Erro no UPSERT")
+        raise
+
+    finally:
+        cursor.close()
+        conn.close()

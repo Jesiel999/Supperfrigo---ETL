@@ -126,12 +126,20 @@ def salvar_pagina_raw(tenant_id: int, itens: list[dict]) -> dict:
     for item in itens:
         item["tenant_id"] = tenant_id
 
-    return upsert_veiculo_estoque_raw(itens)
+    return upsert_brz_sances_estoque_veiculo(itens)
+
+    if resultado["erros"] > 0:
+        raise RuntimeError(
+            f"Falha ao gravar estoque Bronze: "
+            f"{resultado['erros']} erros em {len(itens)} registros."
+        )
+
+    return resultado
 
 
-def upsert_veiculo_estoque_raw(registros: list[dict]) -> dict:
+def upsert_brz_sances_estoque_veiculo(registros: list[dict]) -> dict:
     return _upsert(
-        tabela="veiculo_estoque_raw",
+        tabela="brz_sances_estoque_veiculo",
         registros=registros,
         chave="codigo",
         excluir_update=("tenant_id", "codigo"),
@@ -141,6 +149,7 @@ def upsert_veiculo_estoque_raw(registros: list[dict]) -> dict:
 # ============================================================
 # BUSCAR RAW PARA TRANSFORM
 # ============================================================
+
 
 def buscar_raw_para_transform(
     tenant_id: int,
@@ -157,15 +166,14 @@ def buscar_raw_para_transform(
             cursor.execute(
                 """
                 SELECT er.*
-                FROM veiculo_estoque_raw er
-                LEFT JOIN veiculo_estoque_bi eb
+                FROM brz_sances_estoque_veiculo er
+                LEFT JOIN slv_estoque_veiculo eb
                     ON eb.tenant_id = er.tenant_id
                    AND eb.codigo_origem = er.codigo
                 WHERE er.tenant_id = %s
                   AND (
                         eb.codigo_origem IS NULL
-                     OR er.atualizado_raw_em > eb.processado_em
-                     OR er.ativo_no_estoque = 1
+                     OR er.atualizado_em > eb.atualizado_em
                   )
                 ORDER BY er.codigo ASC
                 """,
@@ -173,14 +181,19 @@ def buscar_raw_para_transform(
             )
         else:
             cursor.execute(
-                "SELECT * FROM veiculo_estoque_raw WHERE tenant_id = %s ORDER BY codigo ASC",
+                """
+                SELECT *
+                FROM brz_sances_estoque_veiculo
+                WHERE tenant_id = %s
+                ORDER BY codigo ASC
+                """,
                 (tenant_id,),
             )
 
         linhas = cursor.fetchall()
 
         logger.info(
-            f"[veiculo_estoque_raw] {len(linhas)} registros para transformar "
+            f"[brz_sances_estoque_veiculo] {len(linhas)} registros para transformar "
             f"(tenant={tenant_id}, somente_nao_transformados={somente_nao_transformados}) "
             f"em {time.perf_counter() - inicio:.2f}s"
         )
@@ -196,10 +209,10 @@ def buscar_raw_para_transform(
 # ESTOQUE BI
 # ============================================================
 
-def upsert_veiculo_estoque_bi(registros: list[dict]) -> dict:
+def upsert_slv_estoque_veiculo(registros: list[dict]) -> dict:
 
     return _upsert(
-        tabela="veiculo_estoque_bi",
+        tabela="slv_estoque_veiculo",
         registros=registros,
         chave="codigo_origem",
         excluir_update=("tenant_id", "codigo_origem"),
