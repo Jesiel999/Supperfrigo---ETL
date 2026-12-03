@@ -146,6 +146,82 @@ def upsert_brz_sances_estoque_veiculo(registros: list[dict]) -> dict:
     )
 
 
+def upsert_slv_veiculo_sances(
+    registros_raw: list[dict],
+    tenant_id: int,
+) -> dict:
+    """Garante o pai de cada veículo Sances exigido pela FK do estoque Silver."""
+    resultado = _resultado_vazio()
+    linhas = []
+    codigos_vistos = set()
+
+    for raw in registros_raw:
+        codigo = raw.get("codigo")
+        if codigo is None or codigo in codigos_vistos:
+            continue
+        codigos_vistos.add(codigo)
+        linhas.append({
+            "tenant_id": tenant_id,
+            "id_sances": codigo,
+            "placa": str(raw["placa"])[:20] if raw.get("placa") is not None else None,
+            "chassi": str(raw["chassi"])[:20] if raw.get("chassi") is not None else None,
+            "descricao_modelo": str(raw["modelo"])[:50] if raw.get("modelo") is not None else None,
+            "condicao": str(raw["condicao"])[:20] if raw.get("condicao") is not None else None,
+            "ano_fabricacao": raw.get("ano_fabricacao"),
+            "ano_modelo": raw.get("ano_modelo"),
+        })
+
+    if not linhas:
+        return resultado
+
+    colunas = list(linhas[0])
+    placeholders = [f"%({coluna})s" for coluna in colunas]
+    atualizacoes = [
+        f"{coluna}=COALESCE(VALUES({coluna}), {coluna})"
+        for coluna in colunas
+        if coluna not in ("tenant_id", "id_sances")
+    ]
+    sql = f"""
+        INSERT INTO slv_veiculo ({', '.join(colunas)})
+        VALUES ({', '.join(placeholders)})
+        ON DUPLICATE KEY UPDATE {', '.join(atualizacoes)}
+    """
+
+    conn = connection_mysql()
+    cursor = conn.cursor()
+    try:
+        for i, linha in enumerate(linhas, start=1):
+            try:
+                cursor.execute(sql, linha)
+                if cursor.rowcount == 1:
+                    resultado["inseridos"] += 1
+                elif cursor.rowcount == 2:
+                    resultado["atualizados"] += 1
+                else:
+                    resultado["ignorados"] += 1
+            except Exception as exc:
+                resultado["erros"] += 1
+                if resultado["erros"] <= MAX_ERROS_LOG:
+                    logger.error(
+                        "[slv_veiculo] erro ao sincronizar id_sances=%s "
+                        "tenant=%s: %s: %s",
+                        linha["id_sances"],
+                        tenant_id,
+                        type(exc).__name__,
+                        exc,
+                    )
+
+            if i % BATCH_COMMIT == 0:
+                conn.commit()
+
+        conn.commit()
+    finally:
+        cursor.close()
+        conn.close()
+
+    return resultado
+
+
 # ============================================================
 # BUSCAR RAW PARA TRANSFORM
 # ============================================================

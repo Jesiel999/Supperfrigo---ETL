@@ -10,8 +10,11 @@ from config.settings import URL_SANCES_ESTOQUE_VEICULOS
 from repositories.offset_repository import ler_offset
 from repositories.sances.estoque_veiculos_repository import (
     buscar_raw_para_transform,
+    upsert_slv_veiculo_sances,
     upsert_slv_estoque_veiculo,
 )
+from repositories.empresa_repository import upsert_slv_empresa
+from silver.transform.empresa.empresa import transformar_empresa
 from repositories.tenant_repository import buscar_token_por_nome
 
 logger = logging.getLogger(__name__)
@@ -97,6 +100,27 @@ class StepTransformarEstoqueVeiculos(Step):
             }
 
             return context
+
+        resultado_empresa = upsert_slv_empresa(
+            transformar_empresa(registros_raw)
+        )
+        context["silver_empresa_resultado"] = resultado_empresa
+        if resultado_empresa["erros"] > 0:
+            raise RuntimeError(
+                "Erro ao sincronizar empresas exigidas pela FK do estoque "
+                f"Silver: {resultado_empresa['erros']} registros."
+            )
+
+        resultado_veiculo = upsert_slv_veiculo_sances(
+            registros_raw=registros_raw,
+            tenant_id=tenant_id,
+        )
+        context["silver_veiculo_resultado"] = resultado_veiculo
+        if resultado_veiculo["erros"] > 0:
+            raise RuntimeError(
+                "Erro ao sincronizar a dimensão de veículos exigida pela "
+                f"FK do estoque Silver: {resultado_veiculo['erros']} registros."
+            )
 
         registros_bi = transformar_estoque_veiculos(
             registros_raw,
