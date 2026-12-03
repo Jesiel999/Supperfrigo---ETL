@@ -15,6 +15,7 @@ class RateLimitAtingido(Exception):
     pass
 
 logger = get_layer_logger("bronze", "financeiro")
+LIMIT_FINANCEIRO = 2000
 
 # ==========================================
 # CAMPOS PERMITIDOS (título)
@@ -165,10 +166,15 @@ def extrair_financeiro_sances(
     tenant_id: int,
     origem: str,
     token: str | None = None,
-    limit: int = 100,
+    limit: int = LIMIT_FINANCEIRO,
     offset_inicial: int | None = None,
     filtros: dict | None = None,
 ) -> dict:
+    if not 1 <= limit <= LIMIT_FINANCEIRO:
+        raise ValueError(
+            f"limit inválido: {limit}; use um valor entre 1 e {LIMIT_FINANCEIRO}."
+        )
+
     headers = {"Authorization": f"Bearer {token or SANCES_TOKEN}"}
     extra_params = filtros or {}
 
@@ -209,4 +215,5 @@ def extrair_financeiro_sances(
         timeout=REQUEST_TIMEOUT,
         # A rota permite 60 chamadas/hora; mantém margem para a janela de cota.
         sleep_request=max(SLEEP_REQUEST, RATE_LIMIT_SLEEP, 61.0),
+        parar_pagina_curta=True,
     )

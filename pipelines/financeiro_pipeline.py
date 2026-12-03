@@ -3,7 +3,10 @@ import logging
 from core.pipeline import Pipeline
 from core.step import Step
 from database.mysql_connection import connection_mysql
-from bronze.extract.sances.financeiro import extrair_financeiro_sances
+from bronze.extract.sances.financeiro import (
+    LIMIT_FINANCEIRO,
+    extrair_financeiro_sances,
+)
 from silver.transform.sances.financeiro import transformar_financeiro, transformar_recebimentos
 from config.settings import URL_SANCES_FINANCEIRO, REQUEST_TIMEOUT, RATE_LIMIT_SLEEP, SLEEP_REQUEST
 from repositories.offset_repository import ler_offset
@@ -23,7 +26,7 @@ class StepExtrairFinanceiro(Step):
         tenant_id:          int,
         token:              str,
         origem: str,
-        limit: int = 100,
+        limit: int = LIMIT_FINANCEIRO,
         offset_inicial: int | None = None,
         filtros: dict | None = None,
     ):
@@ -181,7 +184,7 @@ def executar_pipeline_financeiro(
     data_insercao_inicial: str | None = None,
     data_insercao_final: str | None = None,
     codigo_situacao: str | None = None,
-    limit: int = 100,
+    limit: int = LIMIT_FINANCEIRO,
     offset_inicial: int | None = None,
 ) -> dict:
 

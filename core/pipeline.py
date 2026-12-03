@@ -78,7 +78,13 @@ class Pipeline:
                 #    f"{step.name}"
                 # )
 
-                context = step.run(context)
+                try:
+                    context = step.run(context)
+                except Exception:
+                    resultado = context.get(self._resultado_key(step))
+                    if isinstance(resultado, dict):
+                        self.metrics.adicionar_resultado(resultado)
+                    raise
 
                 # ---------------------------------------------
                 # COLETA RESULTADO DO STEP
@@ -181,6 +187,10 @@ class Pipeline:
         mapping = {
             "ExtrairEstoque": "bronze_estoque_resultado",
             "TransformarEstoque": "silver_estoque_resultado",
+            "ExtrairEstoqueVeiculos": "bronze_estoque_resultado",
+            "TransformarEstoqueVeiculos": "silver_estoque_resultado",
+            "ExtrairFinanceiro": "bronze_financeiro_resultado",
+            "TransformarFinanceiro": "silver_financeiro_resultado",
         }
 
         return mapping.get(
