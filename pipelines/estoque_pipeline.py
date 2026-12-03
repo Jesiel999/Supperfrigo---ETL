@@ -1,3 +1,5 @@
+import logging
+
 from core.pipeline import Pipeline
 from core.step import Step
 from bronze.extract.sances.estoque import extrair_estoque_sances, ORIGEM as ORIGEM_ESTOQUE_SANCES
@@ -53,8 +55,6 @@ class StepExtrairEstoque(Step):
                 ORIGEM_ESTOQUE_SANCES,
                 resultado.get("mensagem") or f"Extração incompleta: {resultado['status']}",
             )
-        else:
-            marcar_concluido(self.tenant_id, ORIGEM_ESTOQUE_SANCES)
 
         context["bronze_estoque_resultado"] = resultado
         context["tenant_id"] = self.tenant_id
@@ -67,21 +67,28 @@ class StepExtrairEstoque(Step):
 
 
 class StepTransformarEstoque(Step):
-    """Silver: lê produtos pendentes na Bronze e faz upsert nas 4 tabelas normalizadas."""
+    """Silver: materializa os saldos de Bronze nas tabelas analíticas vigentes."""
 
     def __init__(self, limite_por_execucao: int = 500):
         super().__init__("TransformarEstoque")
         self.limite_por_execucao = limite_por_execucao
 
     def execute(self, context: dict) -> dict:
+        extracao = context.get("bronze_estoque_resultado") or {}
+        if extracao.get("status") != "OK":
+            raise RuntimeError(
+                "Estoque de peças não será materializado na Silver porque a extração "
+                f"não terminou integralmente (status={extracao.get('status')!r})."
+            )
         tenant_id = context["tenant_id"]
-        resultado = processar_produtos_pendentes(
-            tenant_id=tenant_id,
-            pipeline=ORIGEM_ESTOQUE_SANCES,
-            limite=self.limite_por_execucao,
-        )
+        try:
+            resultado = processar_produtos_pendentes(tenant_id=tenant_id)
+        except Exception as exc:
+            marcar_erro(tenant_id, ORIGEM_ESTOQUE_SANCES, str(exc))
+            raise
         context["silver_estoque_resultado"] = resultado
         logger.info(f"[SILVER-ESTOQUE] tenant={tenant_id} {resultado}")
+        marcar_concluido(tenant_id, ORIGEM_ESTOQUE_SANCES)
         return context
 
 def executar_pipeline_estoque(
@@ -95,10 +102,10 @@ def executar_pipeline_estoque(
     Executa Bronze (extração + persistência separada, sem JSON) → Silver
     (upsert normalizado com chaves compostas tenant_id+codigo_produto[+empresa/modelo]).
 
-    Gold (estoque_gold) é uma VIEW — não precisa de step próprio, já reflete
-    o dado mais recente da Silver automaticamente.
+    Gold é consumida por views sobre as tabelas Silver e reflete a posição
+    atual após a materialização concluída.
     """
-    token = buscar_token_por_nome("SANCES_TOKEN")
+    token = buscar_token_por_nome("SANCES_TOKEN", tenant_id=tenant_id)
     if not token:
         raise ValueError("Token SANCES_TOKEN não encontrado (ou inativo) em tenant_config.")
 

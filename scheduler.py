@@ -124,17 +124,17 @@ def iniciar_scheduler():
     #    id="etl_sances_pos_venda",
     #)
 
-    # SANCES ESTOQUE (peças) -> 30 em 30 minutos
-    #scheduler.add_job(
-    #    job_sances_estoque,
-    #    CronTrigger(minute="5,35"),
-    #   max_instances=1,
-    #    misfire_grace_time=300,
-    #    # next_run_time=_em(60),
-    #    coalesce=True,
-    #    replace_existing=True,
-    #    id="etl_estoque_sances",
-    #)
+    # SANCES ESTOQUE (peças)
+    scheduler.add_job(
+        job_sances_estoque,
+        CronTrigger(minute="5,35"),
+        max_instances=1,
+        misfire_grace_time=300,
+        next_run_time=_em(60),
+        coalesce=True,
+        replace_existing=True,
+        id="etl_estoque_sances",
+    )
 
     # ESTOQUE VEÍCULOS (incremental)
     scheduler.add_job(

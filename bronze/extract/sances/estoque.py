@@ -20,7 +20,10 @@ def extrair_estoque_sances(
     if not 1 <= limit <= LIMITE_MAXIMO:
         raise ValueError(f"limit deve estar entre 1 e {LIMITE_MAXIMO} para o endpoint de estoque Sances.")
 
-    headers = {"Authorization": f"Bearer {token or SANCES_TOKEN}"}
+    token = token or SANCES_TOKEN
+    if not token:
+        raise ValueError("Token Sances não configurado para a extração de estoque.")
+    headers = {"Authorization": f"Bearer {token}"}
     extra_params = filtros or {}
 
     def _persistir_pagina(itens: list[dict], offset: int, limit_usado: int) -> None:
