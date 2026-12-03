@@ -157,7 +157,7 @@ def transformar_recebimentos(
                 "acrescimo": raw.get("acrescimo"),
                 "juros": raw.get("juros"),
                 "multa": raw.get("multa"),
-                "atualizado_em": raw.get("data_alteracao"),
+                "atualizado_em": raw.get("atualizado_em") or raw.get("data_alteracao"),
             }
 
             resultado.append(bi)

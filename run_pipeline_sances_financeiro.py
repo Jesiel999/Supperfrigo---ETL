@@ -13,24 +13,6 @@ MODOS_DIARIO = ["baixa", "insercao"]
 
 def executar_sances_diario():
     hoje = datetime.now()
-
-    primeiro_dia = hoje.replace(
-        day=1,
-        hour=0,
-        minute=0,
-        second=0,
-        microsecond=0
-    )
-
-    ultimo_dia = hoje.replace(
-        day=calendar.monthrange(hoje.year, hoje.month)[1],
-        hour=23,
-        minute=59,
-        second=59,
-        microsecond=999999
-    )
-
-    resultados = []
     primeiro_dia = hoje.replace(day=1)
     mes_destino = hoje.month + 2
     ano_destino = hoje.year + (mes_destino - 1) // 12
@@ -46,19 +28,21 @@ def executar_sances_diario():
         microsecond=999999
     )
 
+    primeiro_dia_api = primeiro_dia.strftime("%Y-%m-%d")
+    ultimo_dia_api = ultimo_dia.strftime("%Y-%m-%d")
     resultados = []
     for modo in MODOS_DIARIO:
 
         if modo == "baixa":
             kwargs = {
-                "data_vencimento_inicial": primeiro_dia,
-                "data_vencimento_final": ultimo_dia,
+                "data_vencimento_inicial": primeiro_dia_api,
+                "data_vencimento_final": ultimo_dia_api,
             }
 
         else:  # insercao
             kwargs = {
-                "data_insercao_inicial": primeiro_dia,
-                "data_insercao_final": ultimo_dia,
+                "data_insercao_inicial": primeiro_dia_api,
+                "data_insercao_final": ultimo_dia_api,
             }
 
         resultado = executar_pipeline_financeiro(

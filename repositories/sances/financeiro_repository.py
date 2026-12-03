@@ -181,6 +181,10 @@ def upsert_brz_sances_financeiro_titulo(registros: list[dict]) -> dict:
         for i, item in enumerate(registros, start=1):
 
             codigo = item.get("codigo")
+            tenant_id = item.get("tenant_id")
+            if tenant_id is None:
+                ignorados += 1
+                continue
 
             if not codigo:
                 ignorados += 1
@@ -198,7 +202,7 @@ def upsert_brz_sances_financeiro_titulo(registros: list[dict]) -> dict:
                     codigo_situacao
                 FROM brz_sances_financeiro_titulo
                 WHERE tenant_id = %s
-                    AND codigo_origem = %s
+                    AND codigo = %s
                 """,
                 (tenant_id, codigo),
             )
@@ -331,7 +335,7 @@ def upsert_financeiro_recebimento_raw(registros: list[dict]) -> dict:
 
         for i, item in enumerate(registros, start=1):
 
-            codigo_recebimento = item.get("codigo_recebimento_raw")
+            codigo_recebimento = item.get("codigo_recebimento")
 
             if not codigo_recebimento:
                 ignorados += 1
@@ -452,8 +456,6 @@ def buscar_raw_para_transform(
                 ORDER BY codigo ASC
             """
 
-cursor.execute(sql, (tenant_id,))
-
         cursor.execute(sql, (tenant_id,))
 
         registros = cursor.fetchall()
@@ -566,10 +568,11 @@ def upsert_slv_financeiro_titulo(
                         """
                         SELECT 1
                         FROM slv_pessoa
-                        AND codigo_sances = %s
+                        WHERE tenant_id = %s
+                          AND codigo_sances = %s
                         LIMIT 1
                         """,
-                        (pessoa_id),
+                        (tenant_id, pessoa_id),
                     )
 
                     pessoa_existe = cursor.fetchone()

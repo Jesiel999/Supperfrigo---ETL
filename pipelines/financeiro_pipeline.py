@@ -9,7 +9,7 @@ from config.settings import URL_SANCES_FINANCEIRO, REQUEST_TIMEOUT, RATE_LIMIT_S
 from repositories.offset_repository import ler_offset
 from repositories.sances.financeiro_repository import buscar_raw_para_transform, upsert_slv_financeiro_titulo, buscar_brz_sances_financeiro_recebimento_para_transform, upsert_slv_financeiro_recebimento, buscar_datas_movimentacao_por_titulo
 from repositories.tenant_repository import buscar_token_por_nome
-from repositories.sances.pessoa_repository import upsert_pessoa_faltante
+from silver.transform.pessoa.pessoa import upsert_pessoa_faltante
 
 logger = logging.getLogger(__name__)
 
@@ -93,6 +93,7 @@ class StepTransformarFinanceiro(Step):
                 continue
 
             pessoas.append({
+                "tenant_id": tenant_id,
                 "id_sances": codigo_pessoa,
                 "nome": nome_pessoa,
                 "colaborador": 0,
@@ -154,7 +155,7 @@ class StepTransformarFinanceiro(Step):
         # --------------------------------------------------
 
         registros_recebimentos_bi = transformar_recebimentos(
-            registros=registros_recebimentos_raw,
+            registros_raw=registros_recebimentos_raw,
             tenant_id=tenant_id,
         )
 

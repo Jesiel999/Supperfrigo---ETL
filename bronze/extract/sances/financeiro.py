@@ -65,6 +65,22 @@ CAMPOS_DATA = [
     "data_pagamento",
 ]
 
+# A API nomeia estes campos no singular, enquanto o DDL Bronze legado usa
+# "usuarios" no plural. Faça a tradução na borda da extração para que o
+# repositório receba apenas nomes de colunas existentes.
+MAPA_COLUNAS_BRONZE = {
+    "codigo_usuario_insercao": "codigo_usuarios_insercao",
+    "nome_usuario_insercao": "nome_usuarios_insercao",
+    "codigo_usuario_alteracao": "codigo_usuarios_alteracao",
+    "nome_usuario_alteracao": "nome_usuarios_alteracao",
+    "codigo_usuario_cancelamento": "codigo_usuarios_cancelamento",
+    "nome_usuario_cancelamento": "nome_usuarios_cancelamento",
+    "codigo_usuario_baixa": "codigo_usuarios_baixa",
+    "nome_usuario_baixa": "nome_usuarios_baixa",
+    "codigo_usuario_aprovacao": "codigo_usuarios_aprovacao",
+    "nome_usuario_aprovacao": "nome_usuarios_aprovacao",
+}
+
 # ==========================================
 # HELPERS
 # ==========================================
@@ -99,7 +115,11 @@ def _filtrar_item(item: dict) -> dict:
         if campo in item and item[campo]:
             item[campo] = _converter_data(item[campo])
 
-    return {k: v for k, v in item.items() if k in CAMPOS_PERMITIDOS}
+    return {
+        MAPA_COLUNAS_BRONZE.get(k, k): v
+        for k, v in item.items()
+        if k in CAMPOS_PERMITIDOS
+    }
 
 def _extrair_recebimentos(item: dict, codigo_origem, tenant_id: int) -> list[dict]:
 
@@ -114,14 +134,14 @@ def _extrair_recebimentos(item: dict, codigo_origem, tenant_id: int) -> list[dic
             continue
         linhas.append({
             "tenant_id": tenant_id,
-            "codigo_recebimento": codigo_recebimento,    
-            "codigo": codigo_origem,                       
+            "codigo_recebimento": codigo_recebimento,
+            "codigo": codigo_origem,
             "codigo_tipo_movimentacao": r.get("codigo_tipo_movimentacao"),
             "descricao_tipo_movimentacao": r.get("descricao_tipo_movimentacao"),
             "valor_pago": r.get("valor_pago"),
             "valor_nominal": r.get("valor_nominal"),
             "data_movimentacao": _converter_data(r.get("data_movimentacao")),
-            "data_alteracao": data_alteracao_titulo,
+            "atualizado_em": data_alteracao_titulo,
             "codigo_conta": r.get("codigo_conta"),
             "descricao_conta": r.get("descricao_conta"),
             "historico": r.get("historico"),
@@ -187,5 +207,6 @@ def extrair_financeiro_sances(
         offset_inicial=offset_inicial,
         extra_params=extra_params,
         timeout=REQUEST_TIMEOUT,
-        sleep_request=SLEEP_REQUEST,
+        # A rota permite 60 chamadas/hora; mantém margem para a janela de cota.
+        sleep_request=max(SLEEP_REQUEST, RATE_LIMIT_SLEEP, 61.0),
     )
