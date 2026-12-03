@@ -143,7 +143,10 @@ def extrair_estoque_veiculos_sances(
     offset_inicial: int | None = None,
     filtros: dict | None = None,
 ) -> dict:
-    headers = {"Authorization": f"Bearer {token or SANCES_TOKEN}"}
+    token = token or SANCES_TOKEN
+    if not token:
+        raise ValueError("Token Sances não configurado para a extração de estoque de veículos.")
+    headers = {"Authorization": f"Bearer {token}"}
     extra_params = filtros or {}
 
     def _persistir_pagina(itens: list[dict], offset: int, limit_usado: int) -> None:
