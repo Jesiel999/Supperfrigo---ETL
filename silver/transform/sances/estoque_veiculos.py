@@ -12,8 +12,9 @@ FAIXAS_ESTOQUE = [
     (180, "91-180 dias"),
 ]
 
-# DECIMAL(8,2) no DDL do estoque Silver.
-MAX_PERCENTUAL_SILVER = 999_999.99
+# O schema Silver usa DECIMAL(30,10). A escala gravada permanece em até
+# dez casas decimais; o limite corresponde à precisão inteira disponível.
+MAX_PERCENTUAL_SILVER = 10**20 - 10**-10
 
 
 def _to_date(valor) -> date | None:
@@ -50,10 +51,10 @@ def _faixa_estoque(dias: int | None) -> str | None:
 def _percentual_silver(valor: float | None, codigo, campo: str) -> float | None:
     if valor is None:
         return None
-    percentual = round(valor, 2)
+    percentual = round(valor, 10)
     if not math.isfinite(percentual) or abs(percentual) > MAX_PERCENTUAL_SILVER:
         logger.warning(
-            "Veículo codigo=%s: %s fora do limite DECIMAL(8,2); gravando NULL.",
+            "Veículo codigo=%s: %s não finito ou fora do limite DECIMAL(30,10); gravando NULL.",
             codigo,
             campo,
         )

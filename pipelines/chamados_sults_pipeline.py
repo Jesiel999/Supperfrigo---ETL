@@ -144,7 +144,7 @@ def executar_pipeline_chamados(
     origem = origem or f"chamados_sults"
 
     token = buscar_token_por_nome(
-        "SULTS_TOKEN"
+        "SULTS_TOKEN", tenant_id=tenant_id
     )
 
     if not token:

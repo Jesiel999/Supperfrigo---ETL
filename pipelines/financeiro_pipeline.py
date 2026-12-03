@@ -96,7 +96,6 @@ class StepTransformarFinanceiro(Step):
                 continue
 
             pessoas.append({
-                "tenant_id": tenant_id,
                 "id_sances": codigo_pessoa,
                 "nome": nome_pessoa,
                 "colaborador": 0,

@@ -568,11 +568,10 @@ def upsert_slv_financeiro_titulo(
                         """
                         SELECT 1
                         FROM slv_pessoa
-                        WHERE tenant_id = %s
-                          AND codigo_sances = %s
+                        WHERE codigo_sances = %s
                         LIMIT 1
                         """,
-                        (tenant_id, pessoa_id),
+                        (pessoa_id,),
                     )
 
                     pessoa_existe = cursor.fetchone()

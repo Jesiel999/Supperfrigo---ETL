@@ -365,11 +365,7 @@ def buscar_raw_para_transform() -> dict:
 
 def upsert_pessoa_bi(registros: list[dict]) -> dict:
     """
-    Insere/atualiza pessoas unificadas em pessoa_bi.
-
-    ATENÇÃO: usa cpf_cnpj como chave de upsert (UNIQUE KEY), mas o desenho
-    atual de pessoa_bi não tem essa coluna — ver observação no README.
-    Sem uma chave estável, cada execução do Silver duplicaria os registros.
+    Insere/atualiza pessoas unificadas na tabela global slv_pessoa.
     """
     if not registros:
         return {"processados": 0}

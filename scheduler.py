@@ -58,6 +58,9 @@ def _rodar(modulo: str, funcao: str, timeout: int) -> None:
                 "[%s] terminou com erro (código %s) em %.0fs",
                 funcao, resultado.returncode, duracao,
             )
+            raise RuntimeError(
+                f"{funcao} terminou com código {resultado.returncode} após {duracao:.0f}s"
+            )
         else:
             logger.info("[%s] concluído em %.0fs", funcao, duracao)
 
@@ -154,7 +157,8 @@ def iniciar_scheduler():
        CronTrigger(hour="3", minute="15"),
        max_instances=1,
        misfire_grace_time=1800,
-       next_run_time=_em(0),   # descomente só na carga inicial
+       # Execução somente no horário cron; carga inicial deve ser disparada
+       # manualmente para evitar uma carga completa a cada reinício do container.
        coalesce=True,
        replace_existing=True,
        id="etl_estoque_veiculos_sances_completo",
@@ -170,7 +174,7 @@ def iniciar_scheduler():
         trigger_diario,
         max_instances=1,
         misfire_grace_time=300,
-        next_run_time=_em(0),
+        # Execução somente na próxima ocorrência do cron.
         coalesce=True,
         replace_existing=True,
         id="etl_financeiro_diario",

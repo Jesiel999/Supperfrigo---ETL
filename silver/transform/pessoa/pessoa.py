@@ -5,7 +5,7 @@ from database.mysql_connection import connection_mysql
 logger = logging.getLogger(__name__)
 
 
-def transformar_pessoa(raw: dict, tenant_id: int) -> list[dict]:
+def transformar_pessoa(raw: dict) -> list[dict]:
     
     sances = raw.get("sances", [])
     sults = raw.get("sults", [])
@@ -71,21 +71,20 @@ def upsert_pessoa_faltante(
     coluna_origem = COLUNAS_ORIGEM_PESSOA[sistema]
 
     conn = connection_mysql()
-    cursor = conn.cursor()
+    cursor = conn.cursor(dictionary=True)
 
     processados = 0
 
     try:
         sql = f"""
             INSERT INTO slv_pessoa (
-                tenant_id,
                 {coluna_origem},
                 nome,
                 cpf_cnpj,
                 sexo,
                 eh_colaborador
             )
-            VALUES (%s, %s, %s, %s, %s, %s)
+            VALUES (%s, %s, %s, %s, %s)
 
             ON DUPLICATE KEY UPDATE
                 nome = VALUES(nome),
@@ -95,34 +94,86 @@ def upsert_pessoa_faltante(
         """
 
         valores = []
+        afetados_total = 0
 
         for pessoa in registros:
             codigo = pessoa.get(chave_origem)
-            tenant_id = pessoa.get("tenant_id")
             nome = (pessoa.get("nome") or "").strip()
 
-            if tenant_id is None or codigo is None or not nome:
+            if codigo is None or not nome:
                 continue
 
+            cpf_cnpj = normalizar_cpf_cnpj(pessoa.get("cpf_cnpj")) or None
+
+            # Se a chave da origem ainda não existe, associe-a ao cadastro
+            # global com o mesmo CPF/CNPJ antes de inserir uma nova pessoa.
+            # As duas leituras são bloqueadas para evitar dois upserts
+            # concorrentes unirem/duplicarem o mesmo cadastro.
+            existente = None
+            cursor.execute(
+                f"SELECT id FROM slv_pessoa WHERE {coluna_origem} = %s LIMIT 1 FOR UPDATE",
+                (codigo,),
+            )
+            existente = cursor.fetchone()
+
+            if existente is None and cpf_cnpj:
+                cursor.execute(
+                    "SELECT id FROM slv_pessoa WHERE cpf_cnpj = %s LIMIT 1 FOR UPDATE",
+                    (cpf_cnpj,),
+                )
+                existente = cursor.fetchone()
+
+            if existente is not None:
+                cursor.execute(
+                    f"""
+                    UPDATE slv_pessoa
+                    SET {coluna_origem} = COALESCE({coluna_origem}, %s),
+                        nome = COALESCE(NULLIF(%s, ''), nome),
+                        cpf_cnpj = COALESCE(cpf_cnpj, %s),
+                        sexo = COALESCE(sexo, %s),
+                        eh_colaborador = CASE
+                            WHEN %s = 1 THEN 1
+                            ELSE COALESCE(eh_colaborador, 0)
+                        END,
+                        atualizado_em = NOW()
+                    WHERE id = %s
+                    """,
+                    (
+                        codigo,
+                        nome,
+                        cpf_cnpj,
+                        pessoa.get("sexo"),
+                        int(bool(pessoa.get("colaborador", 0))),
+                        existente["id"],
+                    ),
+                )
+                processados += 1
+                afetados_total += cursor.rowcount
+                continue
+
+            # Quando não há documento, não há chave segura para unir os
+            # cadastros. Evite sobrescrever um CPF/CNPJ já associado a outra
+            # pessoa; o índice único por documento garante a idempotência.
+
             valores.append((
-                tenant_id,
                 codigo,
                 nome,
-                pessoa.get("cpf_cnpj"),
+                cpf_cnpj,
                 pessoa.get("sexo"),
                 pessoa.get("colaborador", 0),
             ))
 
         if valores:
             cursor.executemany(sql, valores)
-            processados = len(valores)
+            processados += len(valores)
+            afetados_total += cursor.rowcount
 
         conn.commit()
 
         return {
             "sistema": sistema,
             "processados": processados,
-            "linhas_afetadas": cursor.rowcount,
+            "linhas_afetadas": afetados_total,
         }
 
     except Exception:

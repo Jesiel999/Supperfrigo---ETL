@@ -74,7 +74,7 @@ def executar_pipeline_pos_venda(
 ) -> dict:
 
     token = buscar_token_por_nome(
-        "SANCES_TOKEN"
+        "SANCES_TOKEN", tenant_id=tenant_id
     )
 
     if not token:

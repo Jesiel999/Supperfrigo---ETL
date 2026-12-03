@@ -87,9 +87,8 @@ class StepTransformarPessoa(Step):
         self, 
         context: dict
     ) -> dict:
-        tenant_id = context["tenant_id"]
         raw = buscar_raw_para_transform()
-        registros_bi = transformar_pessoa(raw, tenant_id=tenant_id)
+        registros_bi = transformar_pessoa(raw)
         resultado = upsert_pessoa_bi(registros_bi)
         context["silver_resultado"] = resultado
         context["silver_total"] = len(registros_bi)
@@ -124,10 +123,10 @@ def executar_pipeline_pessoa(
 ) -> dict:
 
     token_sances = buscar_token_por_nome(
-        "SANCES_TOKEN"
+        "SANCES_TOKEN", tenant_id=tenant_id
     )
     token_sults = buscar_token_por_nome(
-        "SULTS_TOKEN"
+        "SULTS_TOKEN", tenant_id=tenant_id
     )
 
     if not token_sances:
