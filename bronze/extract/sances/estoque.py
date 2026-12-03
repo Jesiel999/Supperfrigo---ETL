@@ -7,17 +7,21 @@ logger = get_layer_logger("bronze", "estoque_sances")
 
 ORIGEM = "estoque_sances"
 
-FILTROS_DEFAULT = {"ativo": 1}
+LIMITE_MAXIMO = 200
+
 
 def extrair_estoque_sances(
     tenant_id: int,
     token: str | None = None,
-    limit: int = 100,
+    limit: int = LIMITE_MAXIMO,
     offset_inicial: int | None = None,
     filtros: dict | None = None,
 ) -> dict:
+    if not 1 <= limit <= LIMITE_MAXIMO:
+        raise ValueError(f"limit deve estar entre 1 e {LIMITE_MAXIMO} para o endpoint de estoque Sances.")
+
     headers = {"Authorization": f"Bearer {token or SANCES_TOKEN}"}
-    extra_params = {**FILTROS_DEFAULT, **(filtros or {})}
+    extra_params = filtros or {}
 
     def _persistir_pagina(itens: list[dict], offset: int, limit_usado: int) -> None:
         salvar_pagina_raw(
@@ -37,5 +41,7 @@ def extrair_estoque_sances(
         offset_inicial=offset_inicial,
         extra_params=extra_params,
         timeout=REQUEST_TIMEOUT,
-        sleep_request=SLEEP_REQUEST,
+        # A rota permite 60 chamadas por hora. Aplica margem pequena para
+        # evitar exceder a cota por diferenças de relógio ou repetição.
+        sleep_request=max(SLEEP_REQUEST, 61.0),
     )

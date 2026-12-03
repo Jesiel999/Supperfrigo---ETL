@@ -22,10 +22,14 @@ def transformar_empresa(registros_raw: list[dict]) -> list[dict]:
                 }
 
         except Exception as e:
-            # logger.error(f"Erro ao transformar empresa {raw.get('codigo')}: {e}")
+            logger.exception(
+                "Erro ao transformar empresa codigo=%s: %s",
+                raw.get("codigo_empresa"),
+                e,
+            )
 
     resultado = list(empresas_map.values())
 
     # logger.info(f"Silver empresa: {len(resultado)} registros únicos.")
     return resultado
-   
+
