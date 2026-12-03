@@ -188,7 +188,7 @@ def executar_pipeline_financeiro(
     offset_inicial: int | None = None,
 ) -> dict:
 
-    token = buscar_token_por_nome("SANCES_TOKEN")
+    token = buscar_token_por_nome("SANCES_TOKEN", tenant_id=tenant_id)
     if not token:
         raise ValueError("Token SANCES_TOKEN não encontrado (ou inativo) em tenant_config.")
 
