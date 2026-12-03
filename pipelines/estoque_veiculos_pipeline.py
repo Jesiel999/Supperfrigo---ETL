@@ -128,14 +128,14 @@ class StepTransformarEstoqueVeiculos(Step):
         )
 
         resultado = upsert_slv_estoque_veiculo(registros_bi)
+        resultado["processados"] = len(registros_bi)
+        context["silver_estoque_resultado"] = resultado
 
         if resultado["erros"] > 0:
             raise RuntimeError(
                 f"Erro na transformação Silver: "
                 f"{resultado['erros']} registros não foram gravados."
             )
-
-        context["silver_estoque_resultado"] = resultado
 
         logger.info(
             f"[estoque_veiculos] transformação concluída "

@@ -1,4 +1,5 @@
 from datetime import date, datetime
+import math
 
 from core.logger import get_layer_logger
 
@@ -10,6 +11,9 @@ FAIXAS_ESTOQUE = [
     (90, "61-90 dias"),
     (180, "91-180 dias"),
 ]
+
+# DECIMAL(8,2) no DDL do estoque Silver.
+MAX_PERCENTUAL_SILVER = 999_999.99
 
 
 def _to_date(valor) -> date | None:
@@ -41,6 +45,20 @@ def _faixa_estoque(dias: int | None) -> str | None:
         if dias <= limite:
             return rotulo
     return "180+ dias"
+
+
+def _percentual_silver(valor: float | None, codigo, campo: str) -> float | None:
+    if valor is None:
+        return None
+    percentual = round(valor, 2)
+    if not math.isfinite(percentual) or abs(percentual) > MAX_PERCENTUAL_SILVER:
+        logger.warning(
+            "Veículo codigo=%s: %s fora do limite DECIMAL(8,2); gravando NULL.",
+            codigo,
+            campo,
+        )
+        return None
+    return percentual
 
 
 def transformar_estoque_veiculos(registros_raw: list[dict], tenant_id: int) -> list[dict]:
@@ -83,7 +101,11 @@ def transformar_estoque_veiculos(registros_raw: list[dict], tenant_id: int) -> l
             percentual_sobre_fipe = None
             if preco_efetivo is not None and fipe_valor:
                 diferenca_fipe = round(preco_efetivo - fipe_valor, 2)
-                percentual_sobre_fipe = round(diferenca_fipe / fipe_valor * 100, 2)
+                percentual_sobre_fipe = _percentual_silver(
+                    diferenca_fipe / fipe_valor * 100,
+                    codigo,
+                    "percentual_sobre_fipe",
+                )
 
             # custo / margem (só preenchidos se a extração rodou com incluir_custos)
             valor_compra   = _num(raw.get("valor_compra"))
@@ -94,7 +116,11 @@ def transformar_estoque_veiculos(registros_raw: list[dict], tenant_id: int) -> l
                 if preco_efetivo is not None:
                     margem_bruta = round(preco_efetivo - custo_total, 2)
                     if preco_efetivo > 0:
-                        margem_percentual = round(margem_bruta / preco_efetivo * 100, 2)
+                        margem_percentual = _percentual_silver(
+                            margem_bruta / preco_efetivo * 100,
+                            codigo,
+                            "margem_percentual",
+                        )
 
             bi = {
                 "tenant_id":                tenant_id,
