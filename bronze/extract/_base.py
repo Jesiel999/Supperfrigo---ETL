@@ -160,6 +160,7 @@ def extrair_paginado_sem_filtro(
     nome_param_limite: str = "limit",
     valor_padrao_pagina: int = 1,
     max_tentativas: int = 5,
+    parar_pagina_curta: bool = False,
 ) -> dict:
     """
     Extrai página a página e entrega cada página ao on_page (que grava no banco).
@@ -204,6 +205,7 @@ def extrair_paginado_sem_filtro(
         # defesa: só dicts seguem para o repository
         itens = [i for i in dados if isinstance(i, dict)]
         qtd = len(itens)
+        qtd_api = len(dados)
 
         # Se `recebidos` vier muito acima de `limit`, a API está ignorando
         # o limite e devolvendo tudo de uma vez (causa clássica de estouro de RAM).
@@ -218,6 +220,11 @@ def extrair_paginado_sem_filtro(
         paginas += 1
         total_registros += qtd
         offset += 1
+
+        if parar_pagina_curta and qtd_api < limit:
+            resetar_offset(tenant_id, origem, valor_padrao=valor_padrao_pagina)
+            del dados, itens
+            break
 
         # solta a página antes de buscar a próxima
         del dados, itens

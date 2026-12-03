@@ -24,6 +24,7 @@ DIR_ETL = os.path.dirname(os.path.abspath(__file__))
 # Se a máquina ainda ficar pesada, troque para 1.
 MAX_PIPELINES_SIMULTANEOS = 2
 _VAGAS = threading.Semaphore(MAX_PIPELINES_SIMULTANEOS)
+_FINANCEIRO_LOCK = threading.Lock()
 
 
 def _rodar(modulo: str, funcao: str, timeout: int) -> None:
@@ -88,10 +89,12 @@ def job_sances_estoque_veiculos_completo():
     _rodar("run_pipeline_sances_estoque_veiculos", "executar_sances_estoque_veiculos_completo", 7200)
 
 def job_sances_financeiro_diario():
-    _rodar("run_pipeline_sances_financeiro", "executar_sances_diario", 1500)
+    with _FINANCEIRO_LOCK:
+        _rodar("run_pipeline_sances_financeiro", "executar_sances_diario", 1500)
 
 def job_sances_financeiro_total():
-    _rodar("run_pipeline_sances_financeiro_total", "executar_sances_total", 1500)
+    with _FINANCEIRO_LOCK:
+        _rodar("run_pipeline_sances_financeiro_total", "executar_sances_total", 1500)
 
 def job_pessoa():
     _rodar("run_pipeline_pessoa", "executar_pessoa", 3000)
