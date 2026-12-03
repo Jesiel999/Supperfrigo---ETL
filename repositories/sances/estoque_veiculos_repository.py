@@ -216,5 +216,4 @@ def upsert_slv_estoque_veiculo(registros: list[dict]) -> dict:
         registros=registros,
         chave="codigo_origem",
         excluir_update=("tenant_id", "codigo_origem"),
-        extra_update="processado_em = NOW()",
     )

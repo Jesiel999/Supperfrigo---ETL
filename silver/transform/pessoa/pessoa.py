@@ -1,5 +1,6 @@
 import logging
 from bronze.extract.utils import normalizar_cpf_cnpj
+from database.mysql_connection import connection_mysql
 
 logger = logging.getLogger(__name__)
 
@@ -47,6 +48,11 @@ ORIGENS_PESSOA = {
     "SULTS": "id_sults",
 }
 
+COLUNAS_ORIGEM_PESSOA = {
+    "SANCES": "codigo_sances",
+    "SULTS": "codigo_sults",
+}
+
 
 def upsert_pessoa_faltante(
     registros: list[dict],
@@ -61,7 +67,8 @@ def upsert_pessoa_faltante(
     if sistema not in ORIGENS_PESSOA:
         raise ValueError(f"Sistema não suportado: {sistema}")
 
-    coluna_origem = ORIGENS_PESSOA[sistema]
+    chave_origem = ORIGENS_PESSOA[sistema]
+    coluna_origem = COLUNAS_ORIGEM_PESSOA[sistema]
 
     conn = connection_mysql()
     cursor = conn.cursor()
@@ -71,30 +78,34 @@ def upsert_pessoa_faltante(
     try:
         sql = f"""
             INSERT INTO slv_pessoa (
+                tenant_id,
                 {coluna_origem},
                 nome,
                 cpf_cnpj,
                 sexo,
-                colaborador
+                eh_colaborador
             )
-            VALUES (%s, %s, %s, %s, %s)
+            VALUES (%s, %s, %s, %s, %s, %s)
 
             ON DUPLICATE KEY UPDATE
                 nome = VALUES(nome),
                 cpf_cnpj = COALESCE(cpf_cnpj, VALUES(cpf_cnpj)),
-                sexo = COALESCE(sexo, VALUES(sexo))
+                sexo = COALESCE(sexo, VALUES(sexo)),
+                eh_colaborador = COALESCE(eh_colaborador, VALUES(eh_colaborador))
         """
 
         valores = []
 
         for pessoa in registros:
-            codigo = pessoa.get(coluna_origem)
+            codigo = pessoa.get(chave_origem)
+            tenant_id = pessoa.get("tenant_id")
             nome = (pessoa.get("nome") or "").strip()
 
-            if codigo is None or not nome:
+            if tenant_id is None or codigo is None or not nome:
                 continue
 
             valores.append((
+                tenant_id,
                 codigo,
                 nome,
                 pessoa.get("cpf_cnpj"),

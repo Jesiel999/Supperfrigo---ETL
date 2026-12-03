@@ -181,7 +181,8 @@ def extrair_estoque_veiculos_sances(
         offset_inicial=offset_inicial,
         extra_params=extra_params,
         timeout=REQUEST_TIMEOUT,
-        sleep_request=SLEEP_REQUEST,   # 10 req/min -> >= 6s entre páginas
+        # A rota V2 permite 10 chamadas/minuto; mantém margem para os limites da janela.
+        sleep_request=max(SLEEP_REQUEST, 6.1),
         nome_param_pagina="page",
         nome_param_limite="perPage",
         valor_padrao_pagina=1,

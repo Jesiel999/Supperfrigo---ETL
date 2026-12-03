@@ -168,7 +168,6 @@ def processar_produtos_pendentes(
     de lógica extra de "qual child pertence a qual execução".
     """
     pendentes = buscar_produtos_pendentes(tenant_id, limite)
-    pendentes = buscar_produtos_pendentes(tenant_id, limite)
     if not pendentes:
         return {"processados": 0}
 
